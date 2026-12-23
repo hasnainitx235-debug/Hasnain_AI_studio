@@ -26,6 +26,7 @@ import {
   makeItemTitle,
   mapLegacyDirection,
 } from "../utils/studio";
+import { TRANSLATION_ERROR_MESSAGE, translateWithMyMemory } from "../utils/translate";
 import { WHATSAPP_URL } from "./WhatsAppButton";
 
 interface TranslatorToolProps {
@@ -202,23 +203,10 @@ export function TranslatorTool({
     setSavedNotice(false);
 
     try {
-      const res = await fetch("/api/translate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          text: sourceText.trim(),
-          fromLanguage,
-          toLanguage,
-          style,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data?.error || "Translation failed.");
-      }
+      const data = await translateWithMyMemory(sourceText.trim(), fromLanguage, toLanguage);
       setResult(data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not complete translation.");
+    } catch {
+      setError(TRANSLATION_ERROR_MESSAGE);
     } finally {
       setLoading(false);
     }

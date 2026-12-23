@@ -19,6 +19,7 @@ import {
 import type { TranslationResult, ViewId } from "../types";
 import { StudioImage } from "./StudioImage";
 import { copyToClipboard, hasRtlScript, hasUrduScript } from "../utils/studio";
+import { TRANSLATION_ERROR_MESSAGE, translateWithMyMemory } from "../utils/translate";
 import { WHATSAPP_URL } from "./WhatsAppButton";
 
 interface HomePageProps {
@@ -103,23 +104,10 @@ export function HomePage({
     setQuickResult(null);
 
     try {
-      const res = await fetch("/api/translate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          text: quickText.trim(),
-          fromLanguage: quickFrom,
-          toLanguage: quickTo,
-          style: "Natural",
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data?.error || "Translation failed.");
-      }
+      const data = await translateWithMyMemory(quickText.trim(), quickFrom, quickTo);
       setQuickResult(data);
-    } catch (err) {
-      setQuickError(err instanceof Error ? err.message : "Could not translate right now.");
+    } catch {
+      setQuickError(TRANSLATION_ERROR_MESSAGE);
     } finally {
       setQuickLoading(false);
     }

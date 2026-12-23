@@ -186,11 +186,66 @@ app.post("/api/writer", async (req: Request, res: Response) => {
   }
 });
 
-// 2. Multilingual Translator (Structured JSON via response_format)
+const MYMEMORY_LANG_CODES: Record<string, string> = {
+  "Auto-detect": "autodetect",
+  Urdu: "ur",
+  English: "en",
+  "Roman Urdu": "ur",
+  Hindi: "hi",
+  Arabic: "ar",
+  Chinese: "zh-CN",
+  Punjabi: "pa",
+  Pashto: "ps",
+  Turkish: "tr",
+  French: "fr",
+  German: "de",
+  Spanish: "es",
+  Bengali: "bn",
+  Tamil: "ta",
+  Persian: "fa",
+  Portuguese: "pt",
+  Russian: "ru",
+  Japanese: "ja",
+  Korean: "ko",
+  Italian: "it",
+  Dutch: "nl",
+  Indonesian: "id",
+  Malay: "ms",
+  Thai: "th",
+  Vietnamese: "vi",
+  Sindhi: "sd",
+  Saraiki: "skr",
+  Kashmiri: "ks",
+  Gujarati: "gu",
+  Marathi: "mr",
+  Telugu: "te",
+  Malayalam: "ml",
+  Polish: "pl",
+  Swedish: "sv",
+  Greek: "el",
+  Hebrew: "he",
+  Swahili: "sw",
+  Filipino: "tl",
+  Ukrainian: "uk",
+  Romanian: "ro",
+  Czech: "cs",
+  Hungarian: "hu",
+  Finnish: "fi",
+  Danish: "da",
+  Norwegian: "no",
+  Nepali: "ne",
+  Sinhala: "si",
+  Burmese: "my",
+  Somali: "so",
+  Uzbek: "uz",
+  Kazakh: "kk",
+  Azerbaijani: "az",
+};
+
+// 2. Multilingual Translator (Free MyMemory API)
 app.post("/api/translate", async (req: Request, res: Response) => {
   const text = clampString(req.body?.text, 6000);
   const direction = clampString(req.body?.direction, 40);
-  const style = clampString(req.body?.style, 40) || "Natural";
 
   const legacyMap: Record<string, { from: string; to: string }> = {
     "ur-to-en": { from: "Urdu", to: "English" },
@@ -208,108 +263,81 @@ app.post("/api/translate", async (req: Request, res: Response) => {
     return;
   }
 
-  const styleMap: Record<string, string> = {
-    Natural: "Idiomatic, everyday natural phrasing that sounds native.",
-    Formal: "Formal, respectful, official phrasing suitable for letters, government, or academic documents.",
-    Business: "Crisp, courteous professional phrasing suitable for client emails, proposals, and corporate communication.",
-    Literary: "Eloquent, expressive phrasing honoring the emotional weight and poetic nuance of the source.",
-  };
+  const sourceCode = MYMEMORY_LANG_CODES[fromLanguage] || fromLanguage.toLowerCase() || "ur";
+  const targetCode = MYMEMORY_LANG_CODES[toLanguage] || toLanguage.toLowerCase() || "en";
 
-  const sourceDesc =
-    fromLanguage === "Auto-detect"
-      ? "Auto-detect the source language of the input text"
-      : fromLanguage === "Roman Urdu"
-        ? "Translate from Roman Urdu (Urdu written in the Latin alphabet as commonly used in Pakistan)"
-        : fromLanguage === "Urdu"
-          ? "Translate from Urdu (Urdu script, or Roman Urdu if entered)"
-          : `Translate from ${fromLanguage}`;
-
-  const targetDesc =
-    toLanguage === "Roman Urdu"
-      ? "into natural everyday Roman Urdu written in the Latin alphabet as used in Pakistan."
-      : toLanguage === "Urdu"
-        ? "into fluent, natural, grammatically sound Urdu script."
-        : toLanguage === "Punjabi"
-          ? "into natural, fluent Punjabi (use Shahmukhi/Gurmukhi matching the user context, defaulting to natural Shahmukhi Urdu script when translating from Urdu/Roman Urdu or Gurmukhi when translating from Hindi, otherwise clear standard Punjabi)."
-          : `into natural, accurate, fluent ${toLanguage} using its standard native script.`;
-
-  const systemInstruction = [
-    "You are an expert multilingual translator working inside Hasnain AI Studio.",
-    `${sourceDesc} ${targetDesc}`,
-    fromLanguage === toLanguage && fromLanguage !== "Auto-detect"
-      ? "Since the source and target language are the same, refine and polish the text naturally in the requested style while preserving its exact meaning."
-      : "",
-    `Style register: ${styleMap[style] || styleMap.Natural}`,
-    "Preserve names, numbers, dates, and cultural nuance accurately.",
-    "In `transliteration`, provide a clean Latin/Roman transliteration of the translated output when the target language uses a non-Latin script (for example: Roman Urdu for Urdu, Pinyin for Chinese, Romanized Hindi/Arabic/Punjabi/Pashto/Bengali/Tamil/etc.). If the target uses Latin script and the source uses a non-Latin script, provide a clean Roman transliteration of the source text. Otherwise return an empty string.",
-    "In `literalMeaning`, briefly explain any idiom or cultural phrase if relevant, or return an empty string if the translation is straightforward.",
-    "In `toneNote`, provide one short sentence noting the register and best use case (e.g., polite client email, official letter, everyday conversation).",
-    "In `alternatives`, return 1 or 2 alternate valid phrasings in the target language for variety.",
-  ]
-    .filter(Boolean)
-    .join(" ");
+  if (sourceCode === targetCode) {
+    res.json({
+      translation: text,
+      transliteration: "",
+      literalMeaning: "",
+      toneNote: "",
+      alternatives: [],
+    });
+    return;
+  }
 
   try {
-    const ai = createGeminiClient();
-    const interaction = await callWithRetry(() =>
-      ai.interactions.create({
-        model: MODEL_NAME,
-        system_instruction: systemInstruction,
-        input: text,
-        store: false,
-        response_format: {
-          type: "text",
-          mime_type: "application/json",
-          schema: {
-            type: "object",
-            properties: {
-              translation: {
-                type: "string",
-                description: "The primary accurate translation in the target language.",
-              },
-              transliteration: {
-                type: "string",
-                description: "Clean Roman/Latin transliteration when a non-Latin script is involved, otherwise empty string.",
-              },
-              literalMeaning: {
-                type: "string",
-                description: "Short note on literal or idiomatic nuance when helpful, otherwise empty string.",
-              },
-              toneNote: {
-                type: "string",
-                description: "Brief note on the register and best usage context.",
-              },
-              alternatives: {
-                type: "array",
-                items: { type: "string" },
-                description: "Up to two natural alternative translations in the target language.",
-              },
-            },
-            required: ["translation", "transliteration", "literalMeaning", "toneNote", "alternatives"],
-          },
-        },
-      })
-    );
+    const langPair = `${sourceCode}|${targetCode}`;
+    const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text.slice(0, 480))}&langpair=${encodeURIComponent(langPair)}`;
+    const apiRes = await fetch(url, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+    });
 
-    const raw = interaction.output_text?.trim();
-    if (!raw) {
-      res.status(502).json({ error: "No translation was returned. Please try again." });
+    if (!apiRes.ok) {
+      res.status(502).json({ error: "Translation failed, please try again" });
       return;
     }
 
-    const parsed = JSON.parse(raw);
+    const rawBody = await apiRes.text();
+    let data: {
+      responseData?: { translatedText?: string };
+      responseStatus?: number | string;
+      quotaFinished?: boolean;
+      matches?: { translation?: string }[];
+    };
+    try {
+      data = JSON.parse(rawBody);
+    } catch {
+      res.status(502).json({ error: "Translation failed, please try again" });
+      return;
+    }
+
+    const translated = String(data?.responseData?.translatedText || "").trim();
+    if (
+      !translated ||
+      data?.quotaFinished ||
+      (Number.isFinite(Number(data?.responseStatus)) && Number(data.responseStatus) !== 200) ||
+      translated.toUpperCase().includes("MYMEMORY WARNING")
+    ) {
+      res.status(502).json({ error: "Translation failed, please try again" });
+      return;
+    }
+
+    const alternatives: string[] = [];
+    if (Array.isArray(data.matches)) {
+      const seen = new Set<string>([translated.toLowerCase()]);
+      for (const match of data.matches) {
+        const alt = String(match?.translation || "").trim();
+        if (!alt || seen.has(alt.toLowerCase()) || alt.toUpperCase().includes("MYMEMORY WARNING")) {
+          continue;
+        }
+        seen.add(alt.toLowerCase());
+        alternatives.push(alt);
+        if (alternatives.length >= 2) break;
+      }
+    }
+
     res.json({
-      translation: String(parsed.translation || ""),
-      transliteration: String(parsed.transliteration || ""),
-      literalMeaning: String(parsed.literalMeaning || ""),
-      toneNote: String(parsed.toneNote || ""),
-      alternatives: Array.isArray(parsed.alternatives)
-        ? parsed.alternatives.slice(0, 2).map((item: unknown) => String(item))
-        : [],
+      translation: translated,
+      transliteration: "",
+      literalMeaning: "",
+      toneNote: "",
+      alternatives,
     });
-  } catch (err) {
-    const { status, message } = extractErrorMessage(err);
-    res.status(status).json({ error: message });
+  } catch {
+    res.status(502).json({ error: "Translation failed, please try again" });
   }
 });
 
