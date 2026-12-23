@@ -1,0 +1,8 @@
+{
+  "name": "Remix Remix Remix Hasnain AI Studio",
+  "description": "Free AI writing tool, Urdu to English translator, AI content generator, and personal workspace built for Pakistani and international users.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
